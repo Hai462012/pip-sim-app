@@ -1,0 +1,60 @@
+{
+  "name": "devhai-pimple-simulator",
+  "version": "2.0.0",
+  "description": "DEVHAI: game nặn mụn 3D chân thực (Three.js, WebGL2)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node serve.mjs",
+    "build": "node tools/build.mjs",
+    "app": "electron .",
+    "build:win": "electron-builder --win portable --x64"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "desktop/main.cjs",
+  "author": "DEVHAI",
+  "productName": "DEVHAI Pimple Simulator",
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.devhai.pimplesimulator",
+    "productName": "DEVHAI Pimple Simulator",
+    "copyright": "REMAKE BY DEVHAI",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "index.html",
+      "CREDITS.md",
+      "src/**",
+      "vendor/**",
+      "assets/**",
+      "desktop/**"
+    ],
+    "electronLanguages": [
+      "vi",
+      "en-US"
+    ],
+    "compression": "maximum",
+    "win": {
+      "icon": "desktop/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": true
+    },
+    "portable": {
+      "artifactName": "DEVHAI-Pimple-Simulator.exe",
+      "unpackDirName": "devhai-pimple-simulator"
+    }
+  }
+}

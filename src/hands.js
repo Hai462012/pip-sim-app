@@ -1,0 +1,34 @@
+// Gloved clinician hands: skinned mesh, posed bone by bone, index pads locked to the solver's contact points
+import * as THREE from 'three';
+import { addWrap } from './skin.js';
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), F = ['thumb', 'index-finger', 'middle-finger', 'ring-finger', 'pinky-finger'];
+
+const TH = .46; // thumb tucks alongside the index
+export class Hands {
+  constructor(src, parent) { // src: two parsed copies of hand.glb (right hand); the second is mirrored
+    this.o = []; this.h = [];
+    const m = addWrap(new THREE.MeshPhysicalMaterial({ color: 0x5273b0, roughness: .44, clearcoat: .22, clearcoatRoughness: .35, ior: 1.5, side: THREE.DoubleSide }), [.22, .2, .28], 'glove'), base = m.onBeforeCompile;
+    m.onBeforeCompile = s => { base(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position * 100.;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vBind; float gh( vec3 p ) { p = fract( p * vec3( .1031, .1030, .0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.x + p.y ) * p.z ); }
+        float gn( vec3 p ) { vec3 i = floor( p ), f = p - i; f = f * f * ( 3. - 2. * f ); return mix( mix( mix( gh( i ), gh( i + vec3( 1, 0, 0 ) ), f.x ), mix( gh( i + vec3( 0, 1, 0 ) ), gh( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( gh( i + vec3( 0, 0, 1 ) ), gh( i + vec3( 1, 0, 1 ) ), f.x ), mix( gh( i + vec3( 0, 1, 1 ) ), gh( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
+        float glove( vec3 p ) { vec3 w = p + .5 * vec3( gn( p * 1.7 ), gn( p * 1.7 + 9. ), gn( p * 1.7 + 17. ) ); float a = abs( gn( w * vec3( 1.1, 4.2, 1.1 ) ) - .5 ), b = abs( gn( w * vec3( 2.3, 2.6, 2.3 ) + 5. ) - .5 ); return - .015 * exp( - a * 7. ) - .006 * exp( - b * 9. ) + .0016 * gn( p * 26. ) + .012 * gn( w * vec3( .9, 2.4, .9 ) ); }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ); float h0 = glove( vBind ), hx = glove( vBind + dFdx( vBind ) ) - h0, hy = glove( vBind + dFdy( vBind ) ) - h0; vec3 r1 = cross( q1, normal ), r2 = cross( normal, q0 ); float dt = dot( q0, r1 ); normal = normalize( abs( dt ) * normal - sign( dt ) * ( hx * r1 + hy * r2 ) ); }`); };
+    m.customProgramCacheKey = () => 'glove'; const sleeve = new THREE.MeshPhysicalMaterial({ color: 0xf2f1f5, roughness: .85, side: THREE.DoubleSide, sheen: .4 });
+    src.forEach((g, i) => { const root = g.scene, B = {}; root.traverse(o => { if (o.isBone || /finger|thumb|wrist/.test(o.name)) B[o.name] = o; if (o.isSkinnedMesh) { o.material = m; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); root.updateMatrixWorld(true);
+      const chain = (a, b) => { if (B[a] && B[b]) B[a].attach(B[b]); }; for (const f of F) { const L = f === 'thumb' ? ['metacarpal', 'phalanx-proximal', 'phalanx-distal', 'tip'] : ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip']; chain('wrist', `${f}-${L[0]}`); for (let k = 1; k < L.length; k++) chain(`${f}-${L[k - 1]}`, `${f}-${L[k]}`); }
+      const at = n => B[n].getWorldPosition(V()), wr = at('wrist'), mid = at('middle-finger-phalanx-proximal'), ix = at('index-finger-phalanx-proximal'), pk = at('pinky-finger-phalanx-proximal'); const fw = mid.clone().sub(wr).normalize(), ac = ix.clone().sub(pk).normalize(), palm = V().crossVectors(ac, fw).normalize(); if (at('thumb-tip').sub(wr).dot(palm) < 0) palm.negate(); // curl axis closes the fist toward the palm
+      const curlAx = V().crossVectors(fw, palm).normalize(), rest = {}; for (const n in B) rest[n] = B[n].quaternion.clone(); const bend = (n, a, dir = curlAx) => { const b = B[n]; if (!b) return; const pq = new THREE.Quaternion(); for (let o = b.parent; o && o !== root; o = o.parent) pq.premultiply(o.quaternion); const ax = dir.clone().applyQuaternion(pq.invert()); b.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(ax, a)).multiply(rest[n]); };
+      const wrap = new THREE.Group(), hold = new THREE.Group(); wrap.add(hold); hold.add(root); hold.scale.set(100 * (i ? -1 : 1), 100, 100); parent.add(wrap); this.o.push(wrap);
+      const sl = new THREE.Mesh(new THREE.LatheGeometry([[3.1, 0], [3.45, .25], [3.5, 1], [3.9, 6], [4.7, 14], [5.6, 26]].map(a => new THREE.Vector2(...a)), 48), sleeve); sl.scale.setScalar(.01); sl.quaternion.setFromUnitVectors(V(0, 1, 0), fw.clone().negate()); sl.position.copy(wr).addScaledVector(fw, -.012); sl.scale.z *= .82; sl.castShadow = true; root.add(sl); this.h.push({ wrap, hold, root, B, bend, palm, fw, curlAx, squeeze: 0 }); });
+  }
+  pose(ps, N, axis, up, load, dt) {
+    this.h.forEach((h, i) => { h.wrap.visible = true; const s = i ? -1 : 1; h.squeeze += (load - h.squeeze) * Math.min(1, dt * 12); const q = h.squeeze, b = h.bend; h.wrap.position.set(0, 0, 0); h.wrap.quaternion.identity(); h.wrap.updateMatrixWorld(true);
+      b('index-finger-metacarpal', 0); b('index-finger-phalanx-proximal', .32 + q * .10); b('index-finger-phalanx-intermediate', .30 + q * .16); b('index-finger-phalanx-distal', .10 - q * .22); // the last joint gives way under load
+      for (const [f, a] of [['middle-finger', 1.42], ['ring-finger', 1.52], ['pinky-finger', 1.55]]) { b(f + '-phalanx-proximal', a + q * .06); b(f + '-phalanx-intermediate', 1.78); b(f + '-phalanx-distal', 1.05); } b('thumb-metacarpal', TH, h.palm); b('thumb-phalanx-proximal', .5 * TH + q * .06, h.palm); b('thumb-phalanx-distal', .45 * TH, h.palm);
+      h.root.updateWorldMatrix(true, true); const inv = h.wrap.matrixWorld.clone().invert(), P = n => h.B[n].getWorldPosition(V()).applyMatrix4(inv), tip = P('index-finger-tip'), dis = P('index-finger-phalanx-distal'), mid = P('index-finger-phalanx-intermediate'); const ax = dis.clone().sub(tip).normalize(); const pl = h.palm.clone(); if (i) pl.x *= -1; pl.transformDirection(new THREE.Matrix4()); const pf = V().crossVectors(V().crossVectors(ax, mid.clone().sub(dis)), ax); // flexion side
+      const pad = (pf.lengthSq() > 1e-6 ? pf.normalize().negate() : pl); if (pad.dot(pl) < 0) pad.negate(); pad.addScaledVector(ax, -pad.dot(ax)).normalize(); const c = tip.clone().addScaledVector(ax, .42).addScaledVector(pad, .02); // centre of the pad sphere
+      const d = ps[i].d.clone().normalize(), n = N.clone().negate(); n.addScaledVector(axis, -s * .25).addScaledVector(d, -n.dot(d)); n.addScaledVector(d, -n.dot(d)).normalize(); const A = new THREE.Matrix4().makeBasis(ax, pad, V().crossVectors(ax, pad)), Bm = new THREE.Matrix4().makeBasis(d, n, V().crossVectors(d, n)), R = Bm.multiply(A.transpose()); h.wrap.quaternion.setFromRotationMatrix(R); h.wrap.position.copy(ps[i].p).sub(c.applyQuaternion(h.wrap.quaternion)); });
+  }
+}
