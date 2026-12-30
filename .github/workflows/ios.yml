@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 22
       - run: brew install xcodegen
-      - run: ./ios/build-ipa.sh
+      - run: bash ios/build-ipa.sh
       - uses: actions/upload-artifact@v4
         with:
           name: DEVHAI-ipa
